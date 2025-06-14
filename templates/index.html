@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Media Ingestion Server</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 20px;
+      background: #f5f5f5;
+    }
+
+    .container {
+      background: white;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+    }
+
+    h1 {
+      color: #333;
+      margin-bottom: 20px;
+    }
+
+    .upload-form {
+      margin-bottom: 20px;
+    }
+
+    .file-input {
+      margin-bottom: 10px;
+    }
+
+    .upload-options {
+      margin-top: 8px;
+      font-size: 14px;
+      color: #666;
+    }
+
+    .upload-options label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+
+    .upload-options input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      cursor: pointer;
+    }
+
+    .progress-container {
+      display: none;
+      margin: 15px 0;
+    }
+
+    .progress {
+      height: 20px;
+      background: #f0f0f0;
+      border-radius: 10px;
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+
+    .progress-bar {
+      height: 100%;
+      background: #4CAF50;
+      width: 0;
+      transition: width 0.1s ease;
+    }
+
+    .progress-text {
+      text-align: center;
+      font-size: 14px;
+      color: #666;
+      margin-top: 5px;
+    }
+
+    .status {
+      margin-top: 10px;
+      color: #666;
+    }
+
+    .button-group {
+      display: flex;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    button {
+      background: #4CAF50;
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 16px;
+      transition: background-color 0.2s;
+    }
+
+    button:hover {
+      background: #45a049;
+    }
+
+    button:disabled {
+      background: #cccccc;
+      cursor: not-allowed;
+    }
+
+    #cancelButton {
+      background: #f44336;
+      display: none;
+    }
+
+    #cancelButton:hover {
+      background: #da190b;
+    }
+
+    #jobs {
+      margin-top: 20px;
+    }
+
+    .job-item {
+      padding: 10px;
+      border: 1px solid #ddd;
+      margin-bottom: 10px;
+      border-radius: 4px;
+    }
+
+    .job-item.completed {
+      border-left: 4px solid #4CAF50;
+    }
+
+    .job-item.failed {
+      border-left: 4px solid #f44336;
+    }
+
+    .job-item.processing {
+      border-left: 4px solid #2196F3;
+    }
+
+    .thumbnail {
+      max-width: 100px;
+      max-height: 100px;
+      margin-top: 10px;
+      border-radius: 4px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    }
+
+    .job-actions {
+      margin-top: 10px;
+      display: flex;
+      gap: 10px;
+    }
+
+    .job-actions button {
+      font-size: 14px;
+      padding: 5px 10px;
+    }
+
+    .download-button {
+      background: #2196F3;
+    }
+
+    .download-button:hover {
+      background: #1976D2;
+    }
+
+    .preview-button {
+      background: #9C27B0;
+    }
+
+    .preview-button:hover {
+      background: #7B1FA2;
+    }
+
+    .waveform-container {
+      margin: 10px 0;
+      background: #2c3e50;
+      border-radius: 4px;
+      padding: 10px;
+    }
+
+    .waveform-canvas {
+      width: 100%;
+      height: 60px;
+      background: transparent;
+    }
+
+    .audio-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 5px;
+    }
+
+    .audio-controls button {
+      background: #3498db;
+      color: white;
+      border: none;
+      padding: 5px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+
+    .audio-controls button:hover {
+      background: #2980b9;
+    }
+
+    .audio-time {
+      color: #fff;
+      font-size: 12px;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <h1>Media Ingestion Server</h1>
+
+    <div class="upload-form">
+      <div class="file-input">
+        <input type="file" id="fileInput" />
+        <div class="upload-options">
+          <label>
+            <input type="checkbox" id="rawUpload" />
+            Skip transcoding (raw upload)
+          </label>
+        </div>
+      </div>
+      <div class="button-group">
+        <button id="uploadButton">Upload File</button>
+        <button id="cancelButton">Cancel Upload</button>
+      </div>
+      <div class="progress-container">
+        <div class="progress">
+          <div class="progress-bar"></div>
+        </div>
+        <div class="progress-text">0%</div>
+      </div>
+      <div class="status" id="status"></div>
+    </div>
+
+    <div id="jobs">
+      <h2>Recent Jobs</h2>
+      <div id="jobsList"></div>
+    </div>
+  </div>
+
+  <script>
+    const token = 'demo-token'; // In production, this should be securely obtained
+    let currentXHR = null;
+
+    document.getElementById('uploadButton').addEventListener('click', () => {
+      const fileInput = document.getElementById('fileInput');
+      const file = fileInput.files[0];
+      if (!file) {
+        alert('Please select a file first');
+        return;
+      }
+
+      uploadFile(file);
+    });
+
+    document.getElementById('cancelButton').addEventListener('click', () => {
+      if (currentXHR) {
+        currentXHR.abort();
+        currentXHR = null;
+        updateUploadStatus('Upload cancelled');
+        resetUploadUI();
+      }
+    });
+
+    function uploadFile(file) {
+      const progressContainer = document.querySelector('.progress-container');
+      const progressBar = document.querySelector('.progress-bar');
+      const progressText = document.querySelector('.progress-text');
+      const status = document.getElementById('status');
+      const uploadButton = document.getElementById('uploadButton');
+      const cancelButton = document.getElementById('cancelButton');
+      const formData = new FormData();
+
+      formData.append('file', file);
+
+      // Add raw upload parameter if checked
+      const rawUpload = document.getElementById('rawUpload').checked;
+      const uploadUrl = `/upload${rawUpload ? '?raw=true' : ''}`;
+
+      // Show progress UI
+      progressContainer.style.display = 'block';
+      cancelButton.style.display = 'block';
+      uploadButton.disabled = true;
+      status.textContent = 'Uploading...';
+
+      // Create and configure XHR
+      currentXHR = new XMLHttpRequest();
+
+      // Upload progress handler
+      currentXHR.upload.onprogress = (e) => {
+        if (e.lengthComputable) {
+          const percentComplete = Math.round((e.loaded / e.total) * 100);
+          progressBar.style.width = percentComplete + '%';
+          progressText.textContent = `${percentComplete}% (${formatBytes(e.loaded)} of ${formatBytes(e.total)})`;
+        }
+      };
+
+      // Upload complete handler
+      currentXHR.onload = async function () {
+        if (this.status === 200) {
+          const result = JSON.parse(this.responseText);
+          updateUploadStatus('Upload completed successfully!');
+          pollJobStatus(result.jobId);
+        } else {
+          let errorMessage = 'Upload failed';
+          try {
+            const error = JSON.parse(this.responseText);
+            errorMessage = `Upload failed: ${error.error}`;
+          } catch (e) {
+            errorMessage = `Upload failed: Server returned ${this.status}`;
+          }
+          updateUploadStatus(errorMessage);
+        }
+        resetUploadUI();
+      };
+
+      // Upload error handler
+      currentXHR.onerror = function () {
+        updateUploadStatus('Upload failed: Network error');
+        resetUploadUI();
+      };
+
+      // Upload abort handler
+      currentXHR.onabort = function () {
+        updateUploadStatus('Upload cancelled');
+        resetUploadUI();
+      };
+
+      // Send the request
+      currentXHR.open('POST', uploadUrl, true);
+      currentXHR.setRequestHeader('Authorization', token);
+      currentXHR.send(formData);
+    }
+
+    function resetUploadUI() {
+      const progressContainer = document.querySelector('.progress-container');
+      const progressBar = document.querySelector('.progress-bar');
+      const uploadButton = document.getElementById('uploadButton');
+      const cancelButton = document.getElementById('cancelButton');
+      const fileInput = document.getElementById('fileInput');
+
+      // Reset UI elements
+      setTimeout(() => {
+        progressContainer.style.display = 'none';
+        progressBar.style.width = '0';
+        cancelButton.style.display = 'none';
+      }, 3000);
+
+      // Reset controls
+      uploadButton.disabled = false;
+      fileInput.value = '';
+      currentXHR = null;
+    }
+
+    function updateUploadStatus(message) {
+      const status = document.getElementById('status');
+      status.textContent = message;
+    }
+
+    function formatBytes(bytes) {
+      if (bytes === 0) return '0 Bytes';
+      const k = 1024;
+      const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    }
+
+    async function pollJobStatus(jobId) {
+      const response = await fetch(`/status/${jobId}?token=${token}`, {
+        headers: {
+          'Authorization': token
+        }
+      });
+      const job = await response.json();
+
+      updateJobsList([job]);
+
+      if (job.status === 'processing') {
+        setTimeout(() => pollJobStatus(jobId), 1000);
+      }
+    }
+
+    async function fetchJobs() {
+      try {
+        const response = await fetch(`/jobs?token=${token}`, {
+          headers: {
+            'Authorization': token
+          }
+        });
+        const jobs = await response.json();
+        updateJobsList(jobs);
+      } catch (error) {
+        console.error('Error fetching jobs:', error);
+      }
+    }
+
+    function updateJobsList(jobs) {
+      const jobsList = document.getElementById('jobsList');
+
+      jobs.forEach(job => {
+        let jobElement = document.getElementById(`job-${job.id}`);
+
+        if (!jobElement) {
+          jobElement = document.createElement('div');
+          jobElement.id = `job-${job.id}`;
+          jobElement.className = 'job-item';
+          jobsList.insertBefore(jobElement, jobsList.firstChild);
+        }
+
+        jobElement.className = `job-item ${job.status.toLowerCase()}`;
+
+        let metadataHtml = '';
+        if (job.metadata) {
+          const metadata = job.metadata;
+          metadataHtml = `
+            <div class="metadata">
+              <strong>Original:</strong><br>
+              - Size: ${metadata.original.file_size_formatted}<br>
+              - Type: ${metadata.original.mime_type}<br>
+              ${metadata.original.width ? `- Dimensions: ${metadata.original.width}x${metadata.original.height}<br>` : ''}
+              ${metadata.original.duration ? `- Duration: ${Math.round(metadata.original.duration)}s<br>` : ''}
+              ${metadata.original.page_count ? `- Pages: ${metadata.original.page_count}<br>` : ''}
+              <br>
+              ${metadata.processed.path ? `
+              <strong>Processed:</strong><br>
+              - Size: ${metadata.processed.file_size_formatted}<br>
+              ${metadata.processed.mime_type ? `- Type: ${metadata.processed.mime_type}<br>` : ''}
+              ${metadata.processed.width && metadata.processed.height ? `- Dimensions: ${metadata.processed.width}x${metadata.processed.height}<br>` : ''}
+              ${metadata.processed.duration ? `- Duration: ${Math.round(metadata.processed.duration)}s<br>` : ''}
+              ${metadata.processed.page_count ? `- Pages: ${metadata.processed.page_count}<br>` : ''}
+              ` : ''}
+            </div>
+          `;
+        }
+
+        let audioHtml = '';
+        if (job.metadata && job.metadata.waveform_data && job.metadata.waveform_data.length > 0) {
+          const canvasId = `waveform-${job.id}`;
+          audioHtml = `
+            <div class="waveform-container">
+              <canvas id="${canvasId}" class="waveform-canvas"></canvas>
+              <div class="audio-controls">
+                <button onclick="toggleAudio('${job.id}')">Play</button>
+                <span class="audio-time">0:00 / ${formatDuration(job.metadata.original.duration)}</span>
+              </div>
+            </div>
+          `;
+        }
+
+        let thumbnailHtml = '';
+        if (job.metadata && job.metadata.has_thumbnail) {
+          thumbnailHtml = `
+            <img src="/thumbnail/${job.id}?token=${token}" class="thumbnail" alt="Thumbnail">
+          `;
+        }
+
+        let actionsHtml = '';
+        if (job.status === 'completed') {
+          actionsHtml = `
+            <div class="job-actions">
+              <button class="download-button" onclick="downloadFile('${job.id}', '${job.filename}')">Download</button>
+              ${job.metadata && job.metadata.preview_path ?
+              `<button class="preview-button" onclick="previewFile('${job.id}')">Preview</button>` : ''}
+            </div>
+          `;
+        }
+
+        jobElement.innerHTML = `
+          <strong>File:</strong> ${job.filename}<br>
+          <strong>Status:</strong> ${job.status}<br>
+          <strong>Created:</strong> ${new Date(job.created_at).toLocaleString()}<br>
+          ${job.error ? `<strong>Error:</strong> ${job.error}<br>` : ''}
+          ${metadataHtml}
+          ${audioHtml}
+          ${thumbnailHtml}
+          ${actionsHtml}
+        `;
+
+        // Draw waveform if audio data exists
+        if (job.metadata && job.metadata.waveform_data && job.metadata.waveform_data.length > 0) {
+          drawWaveform(job.id, job.metadata.waveform_data);
+        }
+      });
+    }
+
+    function drawWaveform(jobId, waveformData) {
+      const canvas = document.getElementById(`waveform-${jobId}`);
+      if (!canvas) return;
+
+      const ctx = canvas.getContext('2d');
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+
+      // Set canvas size accounting for device pixel ratio
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.scale(dpr, dpr);
+
+      // Clear canvas
+      ctx.clearRect(0, 0, rect.width, rect.height);
+
+      // Convert base64 to Uint8Array if the data is base64 encoded
+      let amplitudes;
+      if (typeof waveformData === 'string') {
+        amplitudes = new Uint8Array(
+          atob(waveformData)
+            .split('')
+            .map(char => char.charCodeAt(0))
+        );
+      } else if (waveformData instanceof Array) {
+        // Handle legacy array format
+        amplitudes = new Uint8Array(waveformData.map(v => v * 255));
+      } else {
+        console.error('Invalid waveform data format');
+        return;
+      }
+
+      // Set up drawing style
+      ctx.strokeStyle = '#3498db';
+      ctx.lineWidth = 2;
+
+      // Calculate bar width and spacing
+      const barWidth = (rect.width / amplitudes.length) * 0.8;
+      const spacing = (rect.width / amplitudes.length) * 0.2;
+      const maxHeight = rect.height * 0.8;
+
+      // Draw waveform bars
+      ctx.beginPath();
+      amplitudes.forEach((value, i) => {
+        // Normalize value to 0-1 range
+        const amplitude = value / 255;
+
+        const x = i * (barWidth + spacing);
+        const height = amplitude * maxHeight;
+        const y = (rect.height - height) / 2;
+
+        // Draw mirrored waveform
+        const halfHeight = height / 2;
+        const centerY = rect.height / 2;
+
+        ctx.moveTo(x, centerY - halfHeight);
+        ctx.lineTo(x, centerY + halfHeight);
+      });
+      ctx.stroke();
+
+      // Add gradient overlay
+      const gradient = ctx.createLinearGradient(0, 0, 0, rect.height);
+      gradient.addColorStop(0, 'rgba(52, 152, 219, 0.5)');
+      gradient.addColorStop(0.5, 'rgba(52, 152, 219, 1)');
+      gradient.addColorStop(1, 'rgba(52, 152, 219, 0.5)');
+      ctx.strokeStyle = gradient;
+      ctx.stroke();
+    }
+
+    // Audio playback state
+    const audioPlayers = new Map();
+
+    function toggleAudio(jobId) {
+      const player = audioPlayers.get(jobId);
+      const button = document.querySelector(`#waveform-${jobId}`).parentNode.querySelector('button');
+
+      if (player && !player.paused) {
+        player.pause();
+        button.textContent = 'Play';
+      } else {
+        // Stop all other players
+        audioPlayers.forEach((p, id) => {
+          if (id !== jobId) {
+            p.pause();
+            document.querySelector(`#waveform-${id}`).parentNode.querySelector('button').textContent = 'Play';
+          }
+        });
+
+        // Create or play current player
+        if (!player) {
+          const audio = new Audio(`/processed/${jobId}?token=${token}`);
+          audio.addEventListener('timeupdate', () => updateAudioTime(jobId, audio));
+          audio.addEventListener('ended', () => {
+            button.textContent = 'Play';
+          });
+          audioPlayers.set(jobId, audio);
+          audio.play();
+        } else {
+          player.play();
+        }
+        button.textContent = 'Pause';
+      }
+    }
+
+    function updateAudioTime(jobId, audio) {
+      const timeElement = document.querySelector(`#waveform-${jobId}`).parentNode.querySelector('.audio-time');
+      timeElement.textContent = `${formatDuration(audio.currentTime)} / ${formatDuration(audio.duration)}`;
+    }
+
+    function formatDuration(seconds) {
+      if (!seconds) return '0:00';
+      const mins = Math.floor(seconds / 60);
+      const secs = Math.floor(seconds % 60);
+      return `${mins}:${secs.toString().padStart(2, '0')}`;
+    }
+
+    // Add download and preview functions
+    function downloadFile(jobId, filename) {
+      window.location.href = `/download/${jobId}?token=${token}`;
+    }
+
+    function previewFile(jobId) {
+      window.open(`/preview/${jobId}?token=${token}`, '_blank');
+    }
+
+    // Fetch jobs initially and every 5 seconds
+    fetchJobs();
+    setInterval(fetchJobs, 5000);
+  </script>
+</body>
+
+</html>

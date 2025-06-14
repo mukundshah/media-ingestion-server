@@ -1,0 +1,24 @@
+# Go
+bin
+tmp
+
+# Logs
+logs
+*.log
+
+# Misc0
+.DS_Store
+.fleet
+.idea
+
+# Local env files
+.env
+.env.*
+!.env.example
+
+# Local config files
+config.local.yaml
+
+# Local data files
+data/
+uploads/

@@ -1,0 +1,97 @@
+name: "media-ingestion-server"
+
+environment: "development"
+host: "localhost"
+port: 8080
+
+username: "admin"
+password: "admin"
+bucket: "uploads"
+
+logging:
+  level: "error"
+
+redis:
+  host: "localhost"
+  port: 6379
+  password: ""
+  db: 0
+  pool_size: 10
+  min_idle: 5
+  max_retries: 3
+  dial_timeout: "5s"
+  read_timeout: "3s"
+  write_timeout: "3s"
+  tls: false
+
+webhook:
+  url: ""
+  secret: ""
+
+cors:
+  allowed_origins:
+    - "*"
+  allowed_methods:
+    - "GET"
+    - "POST"
+    - "PUT"
+    - "DELETE"
+    - "OPTIONS"
+  allowed_headers:
+    - "Content-Type"
+    - "Authorization"
+  allow_credentials: true
+
+aws:
+  s3:
+    enabled: false
+    access_key_id: ""
+    secret_access_key: ""
+    region: "us-east-1"
+    bucket: "baynna"
+    presigned_url_expiry: "24h"
+    custom_domain: ""
+    endpoint_url: ""
+    prefix: ""
+    use_ssl: true
+
+sentry:
+  dsn: ""
+  environment: "production"
+  traces_sample_rate: 1.0
+  profiles_sample_rate: 1.0
+
+directories:
+  uploads: "uploads"
+  processed: "processed"
+  thumbnails: "thumbnails"
+  originals: "originals"
+
+transcoding:
+  video:
+    width: 1280
+    height: 720
+    video_bitrate: "2M"
+    video_codec: "libx264"
+    audio_codec: "aac"
+    audio_bitrate: "128k"
+    preset: "medium"
+    crf: 23
+    format: "mp4"
+    mime_type: "video/mp4"
+
+  audio:
+    codec: "libmp3lame"
+    bitrate: "192k"
+    format: "mp3"
+    sample_rate: 44100
+    channels: 1
+    mime_type: "audio/mpeg"
+
+  image:
+    max_width: 1920
+    max_height: 1080
+    quality: 85
+    format: "jpg"
+    strip_metadata: true
+    mime_type: "image/jpeg"

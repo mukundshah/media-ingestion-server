@@ -1,0 +1,14 @@
+root = "."
+tmp_dir = "tmp"
+
+[build]
+  bin = "tmp/server"
+  cmd = "go build -o tmp/server cmd/server/main.go"
+  include = ["*.go"]
+  exclude = ["bin", "tmp", "vendor"]
+
+[color]
+  main = "yellow"
+  watcher = "cyan"
+  build = "green"
+  log = "white"
